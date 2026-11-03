@@ -23,6 +23,8 @@ enum EditorPreferences {
     static let paneFontSizeKey = "LuftigPaneFontSize"
     static let paneOpacityKey = "LuftigPaneOpacity"
     static let outlineWrapsKey = "LuftigOutlineWraps"
+    /// The outline's width: dragged at its right edge (OutlineResizeHandle), every window follows.
+    static let outlineWidthKey = "LuftigOutlineWidth"
     /// Settings > Layout > Padding: ONE number of points for every gap in the editor (window frame, between the panels, inside the text's panel): what makes it luftig.
     static let paddingKey = "LuftigPaddingPoints"
     /// Settings > General: new documents open as tabs of the front window (NSWindow.tabbingMode .preferred) instead of windows of their own (.disallowed).
@@ -34,7 +36,7 @@ enum EditorPreferences {
     /// Settings > Layout > Outline spacing: the height of an outline row as a multiple of its font's height.
     static let outlineLineHeightKey = "LuftigOutlineLineHeight"
     /// Every key the Settings window controls (Restore Defaults removes them all).
-    static let allKeys = [fontSizeKey, readableWidthKey, colorSchemeKey, bodyFontFamilyKey, codeFontFamilyKey, codeFontScaleKey, lineHeightFactorKey, columnWidthKey, paneFontFamilyKey, paneFontSizeKey, paneOpacityKey, outlineWrapsKey, paddingKey, openInTabsKey, outlineLineHeightKey, continueListsKey, reloadBehaviorKey, renderTablesKey, renderImagesKey]
+    static let allKeys = [fontSizeKey, readableWidthKey, colorSchemeKey, bodyFontFamilyKey, codeFontFamilyKey, codeFontScaleKey, lineHeightFactorKey, columnWidthKey, paneFontFamilyKey, paneFontSizeKey, paneOpacityKey, outlineWrapsKey, paddingKey, openInTabsKey, outlineLineHeightKey, outlineWidthKey, continueListsKey, reloadBehaviorKey, renderTablesKey, renderImagesKey]
     /// The three elements around the text (View menu), not part of the Settings window.
     static let showOutlineKey = "LuftigShowOutline"
     static let showWordCountKey = "LuftigShowWordCount"
@@ -302,6 +304,22 @@ enum EditorPreferences {
     static var paneFontFamily: String? {
         get { familyName(forKey: paneFontFamilyKey) }
         set { setFamily(newValue, forKey: paneFontFamilyKey, current: paneFontFamily) }
+    }
+    static let defaultOutlineWidth: CGFloat = 220
+    static let outlineWidthRange: ClosedRange<CGFloat> = 120...480
+    /// The outline's width in points, `outlineWidthRange`, default 220 (what it always was).
+    static var outlineWidth: CGFloat {
+        get {
+            guard let n = number(forKey: outlineWidthKey), n.isFinite else { return defaultOutlineWidth }
+            return min(outlineWidthRange.upperBound, max(outlineWidthRange.lowerBound, CGFloat(n)))
+        }
+        set {
+            guard newValue.isFinite else { return }
+            let v = min(outlineWidthRange.upperBound, max(outlineWidthRange.lowerBound, newValue.rounded()))
+            guard v != outlineWidth else { return }
+            if v == defaultOutlineWidth { defaults.removeObject(forKey: outlineWidthKey) } else { defaults.set(Double(v), forKey: outlineWidthKey) }
+            post()
+        }
     }
     /// Size of the panes' text, `paneFontSizeRange`, default 12.
     static var paneFontSize: CGFloat {

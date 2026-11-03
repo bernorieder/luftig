@@ -54,6 +54,7 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
     private var preferenceObserver: NSObjectProtocol?
     // the three elements around the text (EditorChromeViews.swift); their data is computed in bounded steps, see the `chrome` extension below
     let outline = OutlineView()
+    let outlineHandle = OutlineResizeHandle()
     let wordCount = WordCountView()
     let syntaxBar: SyntaxBarView
     var chromeObservers: [NSObjectProtocol] = []
@@ -160,6 +161,10 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
         banner.isHidden = true
         let root = EditorRootView(frame: NSRect(origin: .zero, size: EditorViewController.initialSize))
         root.addSubview(stack)
+        // the outline's right edge, to drag (on top of the outline and the text column, centred on the boundary between them)
+        outlineHandle.outline = outline
+        outlineHandle.maxWidth = { [weak middle] in (middle?.bounds.width ?? 1000) - OutlineResizeHandle.minTextWidth }
+        root.addSubview(outlineHandle)
         // the window padding: the frame between the window's edge and the panels - Padding.window on the sides, Padding.windowVertical (half) at the top and the bottom
         let w = padding.window
         windowPaddingConstraints = [
@@ -185,6 +190,9 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
             scrollView.leadingAnchor.constraint(equalTo: textColumn.leadingAnchor), scrollView.trailingAnchor.constraint(equalTo: textColumn.trailingAnchor),
             syntaxBar.leadingAnchor.constraint(equalTo: textColumn.leadingAnchor), syntaxBar.trailingAnchor.constraint(equalTo: textColumn.trailingAnchor),
             syntaxBar.bottomAnchor.constraint(equalTo: textColumn.bottomAnchor),
+            outlineHandle.centerXAnchor.constraint(equalTo: outline.trailingAnchor, constant: OutlineResizeHandle.thickness / 2 - 1),
+            outlineHandle.widthAnchor.constraint(equalToConstant: OutlineResizeHandle.thickness),
+            outlineHandle.topAnchor.constraint(equalTo: middle.topAnchor), outlineHandle.bottomAnchor.constraint(equalTo: middle.bottomAnchor),
         ])
         view = root
         installChrome()
@@ -466,6 +474,7 @@ extension EditorViewController {
 
     func applyChromeTheme() {
         outline.wrapsHeadings = EditorPreferences.outlineWraps
+        outline.width = EditorPreferences.outlineWidth
         let p = Padding(points: EditorPreferences.padding)
         for c in windowPaddingConstraints { c.constant = p.window }
         for c in verticalInsetConstraints { c.constant = p.textInsetVertical }
@@ -483,6 +492,7 @@ extension EditorViewController {
     func applyChromeVisibility() {
         let o = EditorPreferences.showOutline, w = EditorPreferences.showWordCount || EditorPreferences.showReadingTime, s = EditorPreferences.showSyntaxBar
         if outline.isHidden == o { outline.isHidden = !o }
+        outlineHandle.isHidden = !o
         if wordCount.isHidden == w { wordCount.isHidden = !w }
         if w { updateChromeSelection() }                      // (which of the two is shown may have changed)
         if syntaxBar.isHidden == s { syntaxBar.isHidden = !s }

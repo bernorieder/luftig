@@ -191,7 +191,6 @@ final class WordCountView: NSView {
 // MARK: - the outline
 
 final class OutlineView: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    static let width: CGFloat = 220
     static let rowHeight: CGFloat = 20
     static let indentPerLevel: CGFloat = 11
 
@@ -218,6 +217,15 @@ final class OutlineView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     var lineHeightFactor: CGFloat = EditorPreferences.defaultOutlineLineHeight {
         didSet { if lineHeightFactor != oldValue { table.rowHeight = singleRowHeight; table.reloadData() } }
     }
+    /// The width (EditorPreferences.outlineWidth; dragged at the right edge, OutlineResizeHandle). Wrapped titles follow.
+    var width: CGFloat = EditorPreferences.defaultOutlineWidth {
+        didSet {
+            guard width != oldValue else { return }
+            widthConstraint.constant = width
+            if wrapsHeadings { table.reloadData() }
+        }
+    }
+    private lazy var widthConstraint = widthAnchor.constraint(equalToConstant: width)
     /// The entry whose section the window shows (drawn in the text colour).
     var currentIndex: Int? {
         didSet {
@@ -259,7 +267,7 @@ final class OutlineView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         scroll.automaticallyAdjustsContentInsets = false            // (else AppKit owns `contentInsets`; the air above and below is a margin outside, EditorViewController)
         addSubview(scroll)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: OutlineView.width),
+            widthConstraint,
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             scroll.topAnchor.constraint(equalTo: topAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
@@ -277,7 +285,7 @@ final class OutlineView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var singleRowHeight: CGFloat { ceil(fontHeight * lineHeightFactor) }
     private func indent(forLevel level: Int) -> CGFloat { CGFloat(max(0, level - 1)) * OutlineView.indentPerLevel }
     /// The width a title has in its row: the column minus the indent and the right margin.
-    private func titleWidth(forLevel level: Int) -> CGFloat { max(20, OutlineView.width - indent(forLevel: level) - 12) }
+    private func titleWidth(forLevel level: Int) -> CGFloat { max(20, width - indent(forLevel: level) - 12) }
     func refreshColors() { table.reloadData() }
     override func viewDidChangeEffectiveAppearance() { refreshColors() }
 
@@ -423,4 +431,56 @@ final class SyntaxBarView: NSView {
     func refreshColors() { for l in labels.values { l.refreshColors() } }
     /// Test access: the click on an element.
     func click(_ e: SyntaxElement) { onInsert?(e) }
+}
+
+// MARK: - resizing the outline
+
+/// The outline's right edge, to drag: a thin strip over the boundary between the outline and the text (in the gap, not over the outline's scroller).
+/// Dragging resizes this window's outline at once; letting go stores the width (EditorPreferences.outlineWidth) and every window follows. A
+/// double-click puts the default width back. The text keeps at least `minTextWidth`.
+final class OutlineResizeHandle: NSView {
+    static let thickness: CGFloat = 8
+    static let minTextWidth: CGFloat = 320
+    weak var outline: OutlineView?
+    /// The width the outline may take at most right now (the space beside it, less the text's minimum).
+    var maxWidth: () -> CGFloat = { EditorPreferences.outlineWidthRange.upperBound }
+    private var start: (x: CGFloat, width: CGFloat)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.splitter)
+        setAccessibilityLabel("Outline width")
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+    }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { EditorPreferences.outlineWidth = EditorPreferences.defaultOutlineWidth; outline?.width = EditorPreferences.outlineWidth; return }
+        beginDrag(at: event.locationInWindow.x)
+    }
+    override func mouseDragged(with event: NSEvent) { drag(to: event.locationInWindow.x) }
+    override func mouseUp(with event: NSEvent) { endDrag() }
+
+    // (the steps of a drag, also for the self-tests)
+    func beginDrag(at x: CGFloat) { if let o = outline { start = (x, o.width) } }
+    func drag(to x: CGFloat) {
+        guard let s = start, let o = outline else { return }
+        let r = EditorPreferences.outlineWidthRange
+        o.width = max(r.lowerBound, min(r.upperBound, maxWidth(), (s.width + x - s.x).rounded()))
+    }
+    func endDrag() {
+        guard start != nil, let o = outline else { return }
+        start = nil
+        EditorPreferences.outlineWidth = o.width
+    }
 }

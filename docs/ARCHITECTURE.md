@@ -50,7 +50,8 @@ Sources/luftig/
   BannerView.swift                      the non-modal strip for external-change messages
   EditorChrome.swift                    the three elements around the text, without views: OutlineScanner (ATX / setext headings outside fences and front matter,
                                         chunked), WordCounter (chunked), SyntaxInsertion (text + selection -> TextChange: wrap / unwrap, link, line prefixes, blocks)
-  EditorChromeViews.swift               OutlineView (NSTableView, no selection, hover), WordCountView, SyntaxBarView (SoftLabel: text that acts, never a bezel),
+  EditorChromeViews.swift               OutlineView (NSTableView, no selection, hover; its width is a preference), OutlineResizeHandle (its right edge,
+                                        dragged), WordCountView, SyntaxBarView (SoftLabel: text that acts, never a bezel),
                                         EditorRootView (the page colour behind everything); all in Palette.marker, the body / code family at 12 pt; wired in
                                         EditorViewController's `chrome` extension: coalesced recomputation in 1 M-unit steps after edits, View menu switches
   ListEditing.swift                     Return / Tab / Shift-Tab on list and quote lines (pure: text + selection -> TextChange): the next item with the same prefix, the next
@@ -144,6 +145,8 @@ Sources/luftig/
                                         web with "this Mac": no download), paths, the caret and a click, the switch, dropped files, == a fresh restyle
     SelfTestTableRender.swift           table-render: tables drawn as grids (hidden glyphs, row heights, wrapping, the Markdown when the caret enters by
                                         selection / click / Select All, a narrower window, the switch, == a fresh restyle with the same selection)
+    SelfTestOutlineResize.swift         outline-resize: the handle on the boundary, a drag live in its window and stored on letting go, the other window
+                                        follows, the limits (120 ... 480, the text's minimum), hidden with the outline, the default back
     SelfTestRoomBelow.swift             room-below: the end scrolls up to the middle (70 % room below the last line), the first line at the top, clicks
                                         and the caret on the glyphs, Typewriter Mode unchanged
     SelfTestFixTyping.swift             fix-typing-after-save: letters typed after an autosave survive a coordinated write, NSDocument's revert and an
