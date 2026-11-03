@@ -38,7 +38,7 @@ cp "$HERE/Package.swift" "$REPO/" 2>/dev/null || true
 # (the fakes carry the stamp the real executable has: minos 14.0, SDK = the one in use; `classic` / `old13` / `newer` are the stamps the checks must notice)
 compile() { printf '%s\n' "$2" | clang -x c - -mmacosx-version-min=14.0 ${3:-} -o "$FAKE/$1" 2>/dev/null || { echo "cannot compile the fake executable $1"; exit 2; }; }
 compile plain      '#include <stdio.h>
-int main(void){ puts("hello"); return 0; }'
+int main(void){ puts("hello"); return 0; }' '-Wl,-platform_version,macos,14.0,27.0'      # (stamped like the real build, Package.swift: not by the SDK installed)
 compile selftest   '#include <stdio.h>
 int main(void){ puts("luftig-SelfTest"); return 0; }'
 compile probe      '#include <stdio.h>

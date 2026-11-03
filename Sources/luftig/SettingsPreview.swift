@@ -70,8 +70,6 @@ final class SettingsPreview {
 
     deinit { storage.removeLayoutManager(layoutManager) }       // the same TextKit 1 leak work-around as EditorViewController.deinit
 
-    /// Rebuild the theme if (and only if) a preference that shapes it changed, and follow the column preferences.
-    @discardableResult
     /// The editor's padding, as the editor applies it (the preview's pixels are compared with an editor's): the text's side inset, no vertical inset of the
     /// container (the editor's vertical padding is a margin of its viewport), the extra on the right.
     func applyPadding() {
@@ -79,6 +77,8 @@ final class SettingsPreview {
         column.minInset = p.textInsetHorizontal; column.update()
     }
 
+    /// Rebuild the theme if (and only if) a preference that shapes it changed, and follow the column preferences.
+    @discardableResult
     func refresh() -> Bool {
         applyPadding()
         var rebuilt = false
