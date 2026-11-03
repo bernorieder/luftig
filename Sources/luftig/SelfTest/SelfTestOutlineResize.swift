@@ -21,6 +21,8 @@ extension SelfTestScenarios {
             t.equal(a.outline.width, EditorPreferences.defaultOutlineWidth, "the outline starts at its default width")
             let edge = inRoot(a.outline).maxX, handle = inRoot(a.outlineHandle)
             t.check(handle.minX < edge && handle.maxX > edge && handle.height > 100, "the handle lies on the outline's right edge (\(NSStringFromRect(handle)), edge \(edge))")
+            t.check(handle.width >= 15 && edge - handle.minX <= OutlineResizeHandle.inside + 0.5, "... 16 pt wide, mostly in the gap before the text, hardly over the outline (\(handle.width) pt, \(edge - handle.minX) pt over it)")
+            t.check(handle.maxX <= inRoot(a.scrollView).minX + a.textView.textContainerOrigin.x, "... and never over the text")
             t.check(root.hitTest(root.convert(NSPoint(x: edge + 1, y: handle.midY), from: root)) === a.outlineHandle, "a click on the boundary reaches the handle")
             let textBefore = inRoot(a.scrollView).width
             // a drag: live in this window, stored on letting go

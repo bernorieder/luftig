@@ -55,6 +55,8 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
     // the three elements around the text (EditorChromeViews.swift); their data is computed in bounded steps, see the `chrome` extension below
     let outline = OutlineView()
     let outlineHandle = OutlineResizeHandle()
+    /// The handle's width: a little over the outline, and into the gap before the text as far as the padding allows.
+    private lazy var outlineHandleWidth = outlineHandle.widthAnchor.constraint(equalToConstant: OutlineResizeHandle.inside + OutlineResizeHandle.outside(padding: padding))
     let wordCount = WordCountView()
     let syntaxBar: SyntaxBarView
     var chromeObservers: [NSObjectProtocol] = []
@@ -190,8 +192,7 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
             scrollView.leadingAnchor.constraint(equalTo: textColumn.leadingAnchor), scrollView.trailingAnchor.constraint(equalTo: textColumn.trailingAnchor),
             syntaxBar.leadingAnchor.constraint(equalTo: textColumn.leadingAnchor), syntaxBar.trailingAnchor.constraint(equalTo: textColumn.trailingAnchor),
             syntaxBar.bottomAnchor.constraint(equalTo: textColumn.bottomAnchor),
-            outlineHandle.centerXAnchor.constraint(equalTo: outline.trailingAnchor, constant: OutlineResizeHandle.thickness / 2 - 1),
-            outlineHandle.widthAnchor.constraint(equalToConstant: OutlineResizeHandle.thickness),
+            outlineHandle.leadingAnchor.constraint(equalTo: outline.trailingAnchor, constant: -OutlineResizeHandle.inside), outlineHandleWidth,
             outlineHandle.topAnchor.constraint(equalTo: middle.topAnchor), outlineHandle.bottomAnchor.constraint(equalTo: middle.bottomAnchor),
         ])
         view = root
@@ -475,6 +476,7 @@ extension EditorViewController {
     func applyChromeTheme() {
         outline.wrapsHeadings = EditorPreferences.outlineWraps
         outline.width = EditorPreferences.outlineWidth
+        outlineHandleWidth.constant = OutlineResizeHandle.inside + OutlineResizeHandle.outside(padding: padding)
         let p = Padding(points: EditorPreferences.padding)
         for c in windowPaddingConstraints { c.constant = p.window }
         for c in verticalInsetConstraints { c.constant = p.textInsetVertical }

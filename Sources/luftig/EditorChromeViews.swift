@@ -439,7 +439,10 @@ final class SyntaxBarView: NSView {
 /// Dragging resizes this window's outline at once; letting go stores the width (EditorPreferences.outlineWidth) and every window follows. A
 /// double-click puts the default width back. The text keeps at least `minTextWidth`.
 final class OutlineResizeHandle: NSView {
-    static let thickness: CGFloat = 8
+    /// How far it reaches over the outline (not over its scroller), and at most into the gap before the text (which is the padding: never over the text).
+    static let inside: CGFloat = 3
+    static let outsideMax: CGFloat = 13
+    static func outside(padding: Padding) -> CGFloat { max(3, min(outsideMax, padding.textInsetHorizontal - 2)) }
     static let minTextWidth: CGFloat = 320
     weak var outline: OutlineView?
     /// The width the outline may take at most right now (the space beside it, less the text's minimum).
