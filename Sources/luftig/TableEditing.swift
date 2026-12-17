@@ -12,7 +12,8 @@ import AppKit
 //   * ← → move through a cell's text and on into the next cell (over the pipes and the padding), ↑ ↓ move between the lines of a wrapped cell and
 //     then to the same column of the row above or below, ⌘← ⌘→ go to the start and the end of the cell, Tab and ⇧Tab to the next and the previous
 //     cell (Tab in the last cell adds a row), Return adds a row below;
-//   * Backspace at the start of a cell and Delete at its end do nothing (they would merge two cells); a typed or pasted `|` becomes `\|` and a line
+//   * Backspace in the first cell of an empty row deletes the row (TableStructure.swift, with the context menu's row and column items);
+//   * otherwise Backspace at the start of a cell and Delete at its end do nothing (they would merge two cells); a typed or pasted `|` becomes `\|` and a line
 //     break a space (they would split the row); deleting or typing over a selection that spans cells empties those cells and keeps the pipes; an
 //     escaped `\|` is one character for the caret and Backspace, and backslashes written before a pipe never change whether it separates cells;
 //   * a caret that lands outside a cell's text by other means (a word move, Find, an undo) is put back into the cell (`gridNormalizeSelection`);
@@ -294,8 +295,12 @@ extension EditorViewController {
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
             return gridAddRow(after: place)
         case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteWordBackward(_:)), #selector(NSResponder.deleteBackwardByDecomposingPreviousCharacter(_:)):
-            // at the start of a cell: nothing (it would delete the pipe before it and merge two cells); after an escaped `\|`: both
+            // in the first cell of an empty row: the row; at the start of a cell: nothing (it would delete the pipe before it and merge two cells);
+            // after an escaped `\|`: both
             guard sel.length == 0 else { return false }
+            if place.cell == 0, place.row.kind == .body, zip(place.row.cellStarts, place.row.cellEnds).allSatisfy({ $0 == $1 }) {
+                return gridDeleteRow(place, toPreviousEnd: true)
+            }
             if place.offset <= place.row.cellStarts[place.cell] { return true }
             if selector != #selector(NSResponder.deleteWordBackward(_:)), Self.isEscapedPipe(storage.string as NSString, at: sel.location - 1) {
                 return gridDelete(NSRange(location: sel.location - 2, length: 2))
@@ -422,14 +427,14 @@ extension EditorViewController {
     }
 
     /// The row drawn for editing on `line`, if it is one (not the delimiter row).
-    private func gridRow(_ line: NSRange) -> TableRenderRow? {
+    func gridRow(_ line: NSRange) -> TableRenderRow? {
         guard line.length > 0, line.location < storage.length,
               let row = storage.attribute(.luftigTableRow, at: line.location, effectiveRange: nil) as? TableRenderRow, row.raw, row.kind != .delimiter else { return nil }
         return row
     }
 
     /// The table row after / before `line` (over the delimiter row), or nil at the table's end / start.
-    private func gridRowLine(after line: NSRange) -> NSRange? {
+    func gridRowLine(after line: NSRange) -> NSRange? {
         let text = storage.string as NSString
         var next = NSMaxRange(line)
         while next < text.length {
@@ -440,7 +445,7 @@ extension EditorViewController {
         }
         return nil
     }
-    private func gridRowLine(before line: NSRange) -> NSRange? {
+    func gridRowLine(before line: NSRange) -> NSRange? {
         let text = storage.string as NSString
         var prev = line.location
         while prev > 0 {
@@ -465,20 +470,24 @@ extension EditorViewController {
     }
 
     /// Return (and Tab in the last cell): an empty row below `p`'s row (below the delimiter row for the header), the caret in its first cell.
+    /// `above`: above it instead (a body row); `column`: the caret in that cell.
     /// (A drawn table's rows all end in a line break: TableAligner draws no table whose last row has none.)
-    private func gridAddRow(after p: GridPlace) -> Bool {
-        let columns = max(1, p.row.spanStarts.count)
+    func gridAddRow(after p: GridPlace, above: Bool = false, column: Int = 0) -> Bool {
+        let columns = max(1, p.row.edges.count - 1)
         let text = storage.string as NSString
         var line = p.line
-        if p.row.kind == .header, NSMaxRange(line) < text.length { line = text.lineRange(for: NSRange(location: NSMaxRange(line), length: 0)) }
-        let at = NSMaxRange(line)
-        guard line.length > 0, [0x0A, 0x0D].contains(text.character(at: at - 1)) else { NSSound.beep(); return true }
-        let lineBreak = line.length >= 2 && text.character(at: at - 2) == 0x0D && text.character(at: at - 1) == 0x0A ? "\r\n"
-                      : (text.character(at: at - 1) == 0x0D ? "\r" : "\n")
+        if p.row.kind == .header, !above, NSMaxRange(line) < text.length { line = text.lineRange(for: NSRange(location: NSMaxRange(line), length: 0)) }
+        guard !above || p.row.kind == .body else { NSSound.beep(); return true }
+        let at = above ? line.location : NSMaxRange(line)
+        guard line.length > 0, [0x0A, 0x0D].contains(text.character(at: NSMaxRange(line) - 1)) else { NSSound.beep(); return true }
+        let lineEnd = NSMaxRange(line)
+        let lineBreak = line.length >= 2 && text.character(at: lineEnd - 2) == 0x0D && text.character(at: lineEnd - 1) == 0x0A ? "\r\n"
+                      : (text.character(at: lineEnd - 1) == 0x0D ? "\r" : "\n")
         let insert = "|" + String(repeating: "  |", count: columns) + lineBreak
         applyingGridEdit = true
         defer { applyingGridEdit = false }
-        apply(TextChange(range: NSRange(location: at, length: 0), replacement: insert, selection: NSRange(location: at + 2, length: 0)), actionName: "Add Table Row")
+        let caret = at + 2 + 3 * max(0, min(column, columns - 1))
+        apply(TextChange(range: NSRange(location: at, length: 0), replacement: insert, selection: NSRange(location: caret, length: 0)), actionName: "Add Table Row")
         return true
     }
 

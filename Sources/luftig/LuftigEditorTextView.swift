@@ -21,6 +21,8 @@ final class LuftigEditorTextView: NSTextView {
     var onGridClick: ((NSEvent) -> Bool)?
     /// The caret's rectangle at a text position in a table drawn for editing (TableEditing.swift), or nil: the text view's own caret.
     var gridCaret: ((Int) -> NSRect?)?
+    /// The table items for a right click over a table drawn as a grid (TableStructure.swift); nil: not over one.
+    var gridMenuItems: ((NSEvent) -> [NSMenuItem]?)?
 
     /// Images dropped into the text become `![name](path)` lines (EditorViewController.insertImageLinks); anything else is NSTextView's.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -28,6 +30,17 @@ final class LuftigEditorTextView: NSTextView {
         let images = urls.filter { ImageDrop.isImage($0) }
         if !images.isEmpty, let handler = onDropImages, handler(images, characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))) { return true }
         return super.performDragOperation(sender)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event) else { return nil }
+        // (the menu may be one AppKit keeps: the table items of an earlier right click out first)
+        for item in menu.items where item.identifier == EditorViewController.gridMenuItem { menu.removeItem(item) }
+        guard let items = gridMenuItems?(event), !items.isEmpty else { return menu }
+        let separator = NSMenuItem.separator()
+        separator.identifier = EditorViewController.gridMenuItem
+        for (i, item) in (items + [separator]).enumerated() { menu.insertItem(item, at: i) }
+        return menu
     }
 
     override func mouseDown(with event: NSEvent) {

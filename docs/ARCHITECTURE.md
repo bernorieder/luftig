@@ -518,7 +518,12 @@ Settings > General > When the file changes on disk -> EditorPreferences.reloadBe
     the text view puts between cells (a word move, Find, undo) is put back into a cell after the selection settles, but not in the same turn of the run
     loop as an edit (`gridEditInFlight`: spaces typed after a cell's text are where they were typed). How a table is shown is now three-valued
     (`TableAligner.Shown`: drawn, drawn for editing, Markdown), recorded and reconciled as before; Esc (`markdownAt`) is part of the decision, and the
-    oracle copies it.
+    oracle copies it. Row and column edits (the context menu, Backspace in an empty row: TableStructure.swift) rebuild each row from the text between
+    its pipes (`GridRowText`, taken from the row's `spanStarts`/`spanEnds`), so nothing outside the cells changes; a row gets its outer pipes where
+    it would otherwise lose a blank first or last cell or, left with one cell, stop being a row (`|---|` needs them: `---` alone is a rule). The menu
+    the text view returns may be kept by AppKit: the table items carry an identifier and are taken out before they are put in. `TableRenderRow`
+    hashes its cells' text: AppKit uniques attribute dictionaries in a hash table, and rows of one shape all hashing alike made every lookup
+    compare them one by one (a keystroke in a 600-row grid took half a second).
 
 ## 5. Measured against the DESIGN.md budget (release build, Apple M5 Pro, merged tree with Settings, colour schemes and hanging indent)
 

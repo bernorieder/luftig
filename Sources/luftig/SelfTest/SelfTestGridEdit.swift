@@ -354,6 +354,139 @@ extension SelfTestScenarios {
         t.check(renderedRow(host, at: tableStart)?.raw == false, "the caret leaves: the text formatted again")
         assertMatchesFreshLex(t, host, "left")
 
+        // ---- rows and columns: the context menu's table items, Backspace in an empty row
+        let structure = "Intro.\n\n| A | B | C |\n|---|:-:|--:|\n| a1 | b1 | c1 |\n| a2 | b2 | c2 |\n\nBare:\n\nX | Y\n--|--\nx | y\n\nAfter.\n"
+        let (sDoc, sHost, _) = try await openEditor(t, text: structure, name: "gridrows.md", size: NSSize(width: 1000, height: 900))
+        await t.spin(30)
+        sHost.styler.styleEverything()
+        let stv = sHost.textView
+        let stext = { stv.string as NSString }
+        let sat = { (s: String) in stext().range(of: s).location }
+        let scaret = { stv.selectedRange().location }
+        let original = stext() as String
+        let table = { () -> String in
+            let start = sat("| A"), end = stext().range(of: "\n\nBare").location
+            return start == NSNotFound || end == NSNotFound ? "" : stext().substring(with: NSRange(location: start, length: end + 1 - start))
+        }
+        func put(_ location: Int) async -> GridPlace? {
+            stv.setSelectedRange(NSRange(location: location, length: 0))
+            await t.spin(20)
+            return sHost.gridPlace(at: scaret())
+        }
+        func valid(_ action: Selector) -> Bool? { sHost.validateGridMenuItem(NSMenuItem(title: "", action: action, keyEquivalent: "")) }
+        func undo() async { stv.undoManager?.undo(); await t.spin(20) }
+        for (name, cell) in [("| a1", 3), ("x | y", 0)] {
+            if let p = await put(sat(name) + cell), let rows = sHost.gridTableRows(p) {
+                t.equal(rows.rows.map(\.text).joined(), stext().substring(with: rows.range), "the rows of \(name) rebuilt from the text between their pipes: the same text")
+            } else { t.check(false, "no rows for the table of \(name)") }
+        }
+        // a right click on the grid (drawn formatted: the caret elsewhere)
+        _ = await put(2)
+        if let window = stv.window, let r = renderedRow(sHost, at: sat("| a1")),
+           let (frame, left) = sHost.gridRowFrame(stext().lineRange(for: NSRange(location: sat("| a1"), length: 0))) {
+            let origin = TableRenderer.textOrigin(r, 1, rect: frame, left: left)
+            let p = stv.convert(NSPoint(x: origin.x + r.layouts[1].caretRect(1).minX + 0.5, y: frame.midY), to: nil)
+            let click = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            let menu = stv.menu(for: click)
+            t.equal(menu?.items.prefix(9).map(\.title) ?? [], ["Insert Row Above", "Insert Row Below", "Delete Row", "", "Insert Column Left", "Insert Column Right",
+                                                                "Delete Column", "Align Column", ""], "a right click on a grid: the table items first")
+            t.equal(scaret(), sat("b1") + 1, "... the caret in the cell clicked")
+            t.check(renderedRow(sHost, at: sat("| a1"))?.raw == true, "... the grid drawn for editing")
+            t.equal(stv.menu(for: click)?.items.filter { $0.identifier == EditorViewController.gridMenuItem }.count, 9, "... once, however often the menu is asked for")
+            if let align = menu?.items.first(where: { $0.title == "Align Column" })?.submenu {
+                align.update()
+                t.equal(align.items.map { $0.state == .on }, [false, true, false], "... Align Column: the column's alignment ticked")
+            } else { t.check(false, "no Align Column submenu") }
+            let outside = NSEvent.mouseEvent(with: .rightMouseDown, location: stv.convert(NSPoint(x: stv.textContainerOrigin.x + 20, y: stv.textContainerOrigin.y + fragment(sHost, at: 2).midY), to: nil),
+                                             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            t.check(stv.menu(for: outside)?.items.contains { $0.identifier == EditorViewController.gridMenuItem } == false, "a right click outside a table: no table items")
+        } else { t.check(false, "no row to right-click") }
+        // columns
+        _ = await put(sat("b1") + 1)
+        sHost.luftigInsertColumnRight(nil)
+        await t.spin(20)
+        t.equal(table(), "| A | B |  | C |\n|---|:-:|---|--:|\n| a1 | b1 |  | c1 |\n| a2 | b2 |  | c2 |\n", "Insert Column Right: an empty column after the caret's")
+        t.equal(scaret(), sat("| a1") + 12, "... the caret in its cell")
+        await undo()
+        t.equal(stext() as String, original, "... one undo step")
+        _ = await put(sat("b1") + 1)
+        sHost.luftigInsertColumnLeft(nil)
+        await t.spin(20)
+        t.equal(table(), "| A |  | B | C |\n|---|---|:-:|--:|\n| a1 |  | b1 | c1 |\n| a2 |  | b2 | c2 |\n", "Insert Column Left")
+        t.equal(scaret(), sat("| a1") + 7, "... the caret in its cell")
+        await undo()
+        _ = await put(sat("b1") + 1)
+        sHost.luftigDeleteColumn(nil)
+        await t.spin(20)
+        t.equal(table(), "| A | C |\n|---|--:|\n| a1 | c1 |\n| a2 | c2 |\n", "Delete Column")
+        t.equal(scaret(), sat("c1"), "... the caret at the start of the next column's text")
+        await undo()
+        for (a, delimiter) in [(NSTextAlignment.center, "|:---:|:-:|--:|"), (.right, "|---:|:-:|--:|"), (.left, "|---|:-:|--:|")] {
+            _ = await put(sat("a1") + 1)
+            let item = NSMenuItem()
+            item.tag = a.rawValue
+            sHost.luftigAlignColumn(item)
+            await t.spin(20)
+            t.check(table().contains("| A | B | C |\n\(delimiter)\n| a1"), "Align Column \(a.rawValue): \(delimiter)")
+            t.equal(scaret(), sat("a1") + 1, "... the caret where it was")
+        }
+        t.equal(stext() as String, original, "... back to the left: the delimiter row as it was")
+        // rows
+        _ = await put(sat("| A") + 2)
+        t.check(valid(#selector(EditorViewController.luftigInsertRowAbove(_:))) == false && valid(#selector(EditorViewController.luftigDeleteRow(_:))) == false,
+                "in the header: no row above it, no deleting it")
+        t.check(valid(#selector(EditorViewController.luftigInsertRowBelow(_:))) == true && valid(#selector(EditorViewController.luftigDeleteColumn(_:))) == true,
+                "... a row below it, deleting its column")
+        sHost.luftigInsertRowBelow(nil)
+        await t.spin(20)
+        t.check(table().hasPrefix("| A | B | C |\n|---|:-:|--:|\n|  |  |  |\n| a1"), "Insert Row Below in the header: under the delimiter row")
+        await undo()
+        _ = await put(sat("b2") + 1)
+        sHost.luftigInsertRowAbove(nil)
+        await t.spin(20)
+        let newRow = sat("| a1 | b1 | c1 |\n") + 17
+        t.check(table().contains("| a1 | b1 | c1 |\n|  |  |  |\n| a2"), "Insert Row Above")
+        t.equal(scaret(), newRow + 5, "... the caret in the same column")
+        AuditEd.pressKey(sHost, AuditEd.Key.delete)
+        await t.spin(20)
+        t.check(table().contains("| a1 | b1 | c1 |\n|  |  |  |\n| a2"), "Backspace in an empty row's second cell: nothing")
+        AuditEd.pressKey(sHost, AuditEd.Key.tab, mods: .shift)
+        AuditEd.pressKey(sHost, AuditEd.Key.delete)
+        await t.spin(20)
+        t.equal(stext() as String, original, "... in its first cell: the row goes")
+        t.equal(scaret(), sat("c1") + 2, "... the caret at the end of the row above")
+        _ = await put(sat("a1") + 1)
+        sHost.luftigDeleteRow(nil)
+        await t.spin(20)
+        t.equal(table(), "| A | B | C |\n|---|:-:|--:|\n| a2 | b2 | c2 |\n", "Delete Row")
+        t.equal(scaret(), sat("a2") + 2, "... the caret in the row that took its place")
+        await undo()
+        _ = await put(sat("a2") + 1)
+        sHost.luftigDeleteRow(nil)
+        await t.spin(20)
+        t.equal(scaret(), sat("a1") + 2, "Delete Row in the last row: the caret in the row above")
+        await undo()
+        t.equal(stext() as String, original, "... undone")
+        // a table without outer pipes
+        _ = await put(sat("x | y") + 4)
+        sHost.luftigDeleteColumn(nil)
+        await t.spin(20)
+        t.check(stext().contains("Bare:\n\n|X |\n|--|\n|x |\n\nAfter."), "Delete Column, one column left: the rows get their outer pipes")
+        if await put(sat("|x") + 1) != nil {
+            t.check(valid(#selector(EditorViewController.luftigDeleteColumn(_:))) == false, "... and the last column cannot go")
+        } else { t.check(false, "the one-column table is not a grid") }
+        await undo()
+        _ = await put(sat("x | y"))
+        sHost.luftigInsertColumnLeft(nil)
+        await t.spin(20)
+        t.check(stext().contains("Bare:\n\n|  |X | Y\n---|--|--\n|  |x | y\n\nAfter."), "Insert Column Left before the first: a pipe before the empty cell")
+        await undo()
+        t.equal(stext() as String, original, "... undone")
+        assertMatchesFreshLex(t, sHost, "rows and columns")
+        sDoc.updateChangeCount(.changeCleared)
+        t.close(sDoc)
+
         // ---- typing in the largest table that is drawn (just under the size bound): a keystroke in the grid against one in its Markdown
         var big = "# Big\n\n| id | name | value | note |\n|---:|:-----|:-----:|------|\n"
         var n = 0

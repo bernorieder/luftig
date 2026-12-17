@@ -422,6 +422,7 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let table = validateGridMenuItem(item) { return table }
         switch item.action {
         case #selector(luftigInsertSyntax(_:)): return textView.isEditable && SyntaxElement.element(menuTag: item.tag) != nil
         case #selector(luftigOpenLink(_:)): return linkDestination(at: textView.selectedRange().location) != nil
@@ -462,6 +463,7 @@ extension EditorViewController {
         editorTextView.onCommandClick = { [weak self] index in self?.followLink(at: index) ?? false }
         editorTextView.onPlainClick = { [weak self] point in self?.clickIntoTable(at: point) ?? false }
         editorTextView.onGridClick = { [weak self] event in self?.gridMouseDown(event) ?? false }
+        editorTextView.gridMenuItems = { [weak self] event in self?.gridMenuItems(event) }
         editorTextView.gridCaret = { [weak self] location in
             guard let self, self.provider.tables.editInGrid, self.provider.tables.renderTables else { return nil }
             return self.gridCaretRect(location)

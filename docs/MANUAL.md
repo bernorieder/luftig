@@ -298,9 +298,14 @@ looks changes: the file, Copy, Export and undo see the Markdown. Tables in quote
 stays a grid while each cell shows its Markdown as it is in the file (the markers dimmed, as everywhere): the caret goes to the character you clicked, and
 what you type goes into the cell. ← and → move through a cell's text and on into the next cell, ↑ and ↓ through the lines of a wrapped cell and then to
 the same column of the row above or below, ⌘← and ⌘→ to the start and the end of the cell, Tab and ⇧Tab to the next and the previous cell; Tab in the last
-cell and Return add a row below (Return in the header: below the line under it). Backspace at the start of a cell does nothing; a `|` you type or paste
-is written as `\|`, a line break as a space; deleting a selection across cells empties those cells and keeps the table's shape. Undo works as anywhere.
-Press Esc to see the table's Markdown instead (aligned as below) until the caret leaves the table, or until you press Esc again.
+cell and Return add a row below (Return in the header: below the line under it). Backspace in the first cell of an empty row deletes the row;
+elsewhere, at the start of a cell it does nothing. A `|` you type or paste is written as `\|`, a line break as a space; deleting a selection across
+cells empties those cells and keeps the table's shape. Undo works as anywhere. Press Esc to see the table's Markdown instead (aligned as below) until
+the caret leaves the table, or until you press Esc again.
+
+**Rows and columns.** Right-click a cell (or Control-click it) for Insert Row Above, Insert Row Below, Delete Row, Insert Column Left, Insert Column
+Right, Delete Column and Align Column (Left, Center, Right: the colons in the line under the header). They change only the cells: the rest of each line,
+its spacing included, stays as you wrote it, and one Undo takes the change back. The header row cannot be deleted, nor a table's last column.
 
 With the switch off, or after Esc, tables are aligned on screen: every column is as wide as its widest cell and the pipes of all rows line up, while you type. The file is not changed; the space
 is drawn, not written (the extra width goes after the last character of each cell), so the caret, selection, undo, Copy, Export and the saved file see
