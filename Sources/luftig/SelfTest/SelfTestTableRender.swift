@@ -77,6 +77,12 @@ extension SelfTestScenarios {
         let bodyRow = renderedRow(host, at: hessian), longRow = renderedRow(host, at: long)
         t.check(bodyRow != nil && abs(fragment(host, at: hessian).height - bodyRow!.height) < 0.5, "a row's line is as tall as the drawn row (\(fragment(host, at: hessian).height) vs \(bodyRow?.height ?? -1))")
         t.check((longRow?.height ?? 0) > (bodyRow?.height ?? 0) + 10, "a long cell wraps in its column and makes its row taller (\(longRow?.height ?? -1) vs \(bodyRow?.height ?? -1))")
+        if let r = longRow, r.cellHeights.count == 3 {
+            let rect = fragment(host, at: long)
+            let ys = (0..<3).map { TableRenderer.textOrigin(r, $0, rect: rect, left: 0).y }
+            t.check(r.cellHeights[1] > r.cellHeights[0] + 10 && ys.allSatisfy { abs($0 - ys[1]) < 0.5 } && ys[1] - rect.minY < (rect.height - r.cellHeights[1]) / 2 + 0.5,
+                    "... the short cells' text starts at its top, level with the long one's (\(ys), row \(rect.minY)-\(rect.maxY))")
+        } else { t.check(false, "no long row with three cells") }
         let delimiter = text().range(of: "|---|:---:|").location
         t.check(fragment(host, at: delimiter).height <= TableRenderer.delimiterHeight + 0.5, "the delimiter row is a thin line (\(fragment(host, at: delimiter).height) pt)")
         if let r = bodyRow {

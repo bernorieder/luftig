@@ -303,16 +303,17 @@ enum TableRenderer {
         default: break
         }
         ctx.restoreGState()
-        // the text, in the middle of the row
+        // the text, from the top of the row
         for k in row.layouts.indices where row.cells[k].length > 0 {
             row.layouts[k].draw(at: textOrigin(row, k, rect: rect, left: left))
         }
     }
 
-    /// Where the text of cell `k` starts (its layout's origin) in a row whose line fragment is `rect`, the table starting at `left`: in the middle of
-    /// the row, `padX` inside the column. The drawing, the caret and the clicks all use this.
+    /// Where the text of cell `k` starts (its layout's origin) in a row whose line fragment is `rect`, the table starting at `left`: `padX` inside the
+    /// column, at the top of the row, level with the row's tallest cell (which sits in the middle of the row's height): a row reads from its first
+    /// line, and a cell that wraps while it is edited moves no other cell. The drawing, the caret and the clicks all use this.
     static func textOrigin(_ row: TableRenderRow, _ k: Int, rect: CGRect, left: CGFloat) -> CGPoint {
-        let h = k < row.cellHeights.count ? row.cellHeights[k] : 0
-        return CGPoint(x: left + row.edges[k] + padX, y: rect.minY + max(0, (rect.height - h) / 2))
+        let tallest = row.cellHeights.max() ?? 0
+        return CGPoint(x: left + row.edges[k] + padX, y: rect.minY + max(0, (rect.height - tallest) / 2))
     }
 }

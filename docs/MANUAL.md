@@ -291,7 +291,7 @@ image, with the path relative to the document's folder (`../` where needed); the
 **Tables as grids** (Settings > General > Tables, or View > Tables as Grids; on by default): while the caret is elsewhere, a table is drawn as a grid in the text font: a header band, lines
 between the rows and columns, each cell's text with its bold, italic, code and links but without the Markdown markers, aligned left, centred or right
 as its column's colons say. Columns fit the text column: a column that fits in an equal share keeps its width, the others share the rest, and a long cell
-wraps inside its column (its row grows). A selection that only passes over a table (Select All) leaves it drawn and tints its rows. Only how the table
+wraps inside its column (its row grows; every cell's text starts at the top of its row). A selection that only passes over a table (Select All) leaves it drawn and tints its rows. Only how the table
 looks changes: the file, Copy, Export and undo see the Markdown. Tables in quotes are not drawn as grids.
 
 **Editing in the grid.** Click into a cell, move the caret into the table with the arrow keys, or end a selection or a found match in it, and the table
