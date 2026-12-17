@@ -194,6 +194,9 @@ extension SelfTestScenarios {
     }
 
     @MainActor static func auditLazy(_ t: SelfTest.T) async throws {
+        // the model inserts text where it is inserted: a table that holds the caret shows its Markdown (grid editing rewrites edits: grid-edit)
+        TableAligner.editInGridByDefault = false
+        defer { TableAligner.editInGridByDefault = true }
         let steps = SelfTest.argument("audit-steps").flatMap { Int($0) }
         let layoutOverride = SelfTest.argument("audit-layout-every").flatMap { Int($0) }
         let seed = SelfTest.argument("audit-seed").flatMap { UInt64($0) } ?? 9100

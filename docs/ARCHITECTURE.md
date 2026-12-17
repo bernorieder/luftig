@@ -503,6 +503,22 @@ Settings > General > When the file changes on disk -> EditorPreferences.reloadBe
     room is below. AppKit asks the property (glyphs, hit testing, the caret), and luftig's own drawing does too, so everything agrees (`room-below`
     checks a click; the decorations are drawn from the same origin). A clip view content inset was the other way: the space below the text view would
     not take clicks (a click under the last line puts the caret at the end), and it fights AppKit's own insets (the find bar).
+44. **Editing in the grid: a cell shows its own characters, so a position in a cell IS a position in the text** (TableEditing.swift). A table that
+    holds the caret is drawn as a grid with `TableRenderRow.raw`: each cell's text is every character between its trimmed ends, styled as the lexer
+    styled them (markers dimmed), so typing, deleting, pasting, undo and saving stay the text view's own. What NSTextView cannot do for hidden glyphs is
+    done beside it, all from ONE layout per cell (`CellLayout`, made when the row is built, also what draws the cell): the caret (LuftigEditorTextView
+    draws it from `drawBackground` and blinks it on its own timer, invalidating only its rectangle; `drawInsertionPoint` draws nothing there, since
+    AppKit invalidates ITS rectangle for the blink), the selection and marked text (drawTableRows), clicks (`gridHit`: in a formatted grid through
+    `sourceMaps`, the formatted character's place in the line, because the editing layout differs - a centred column moves by an escaped pipe's
+    width), the keys (`gridCommand` from doCommandBy), and the input method's window (`firstRect`). Edits that would change the table's shape are
+    rewritten in `shouldChangeTextIn` and NOT when undoing: a `|` becomes `\|`, a line break a space, an edit across cells (or anywhere in the rows,
+    before a first pipe, on the delimiter row) keeps every pipe, padding and line break, and every pipe keeps its role - backslashes written before a
+    pipe (also through a run of backslashes already there, `\` typed before `\|`) would flip whether it is escaped, so a space or one more backslash
+    goes between. `grid-edit` holds every row to the header's number of separators through random keys, pastes, undo and redo (`--grid-seed`). A caret
+    the text view puts between cells (a word move, Find, undo) is put back into a cell after the selection settles, but not in the same turn of the run
+    loop as an edit (`gridEditInFlight`: spaces typed after a cell's text are where they were typed). How a table is shown is now three-valued
+    (`TableAligner.Shown`: drawn, drawn for editing, Markdown), recorded and reconciled as before; Esc (`markdownAt`) is part of the decision, and the
+    oracle copies it.
 
 ## 5. Measured against the DESIGN.md budget (release build, Apple M5 Pro, merged tree with Settings, colour schemes and hanging indent)
 

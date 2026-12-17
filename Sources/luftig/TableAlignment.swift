@@ -38,13 +38,30 @@ final class TableAligner {
     var baseURL: URL?
     /// Tables or images are drawn (their look then follows the selection).
     var drawsBlocks: Bool { renderTables || renderImages != .never }
-    /// The selection: a table that holds the caret or an end of a selected range is shown as Markdown (aligned), not drawn.
+    /// The selection: a table that holds the caret or an end of a selected range is drawn for editing (`editInGrid`: each cell shows its Markdown, the
+    /// caret moves in the grid: TableEditing.swift) or shown as Markdown (aligned); an image line that holds it shows its Markdown.
     var revealed: [NSRange] = []
-    /// The tables decided since the editor last looked (drawn or not): an edit is styled before the text view moves the selection, so the editor checks
+    /// A table that holds the caret stays a grid, drawn for editing. Off: it shows its Markdown, aligned.
+    var editInGrid = TableAligner.editInGridByDefault
+    /// What a new editor starts with. The self-tests whose model is the plain text view's (Tab inserts a tab, any text goes where it is inserted)
+    /// switch it off, as they switch off list continuation; `grid-edit` tests the grid.
+    nonisolated(unsafe) static var editInGridByDefault = true
+    /// The table that holds this position shows its Markdown although `editInGrid` is on (Esc, an input method's composition), until the caret leaves it.
+    var markdownAt: Int?
+    /// How a table or image line is shown: drawn (as a grid or an image), drawn for editing (a grid whose cells show their Markdown), or as Markdown.
+    struct Shown: Equatable { var drawn: Bool; var raw: Bool }
+    /// The tables and image lines decided since the editor last looked: an edit is styled before the text view moves the selection, so the editor checks
     /// them against the selection once it has settled (EditorViewController.reconcileTables). Bounded; `onDecided` asks for that check.
-    private(set) var decided: [(range: NSRange, drawn: Bool)] = []
+    private(set) var decided: [(range: NSRange, table: Bool, shown: Shown)] = []
     var onDecided: (() -> Void)?
-    func takeDecided() -> [(range: NSRange, drawn: Bool)] { defer { decided.removeAll() }; return decided }
+    func takeDecided() -> [(range: NSRange, table: Bool, shown: Shown)] { defer { decided.removeAll() }; return decided }
+
+    /// How a table (or an image line) is shown with the selection as it is now.
+    func shown(_ range: NSRange, table: Bool) -> Shown {
+        guard isRevealed(range) else { return Shown(drawn: true, raw: false) }
+        if table && editInGrid && !(markdownAt.map { $0 >= range.location && $0 <= NSMaxRange(range) } ?? false) { return Shown(drawn: true, raw: true) }
+        return Shown(drawn: false, raw: false)
+    }
     /// A table was seen (the editor then follows the selection: entering / leaving a table switches how it is shown).
     private(set) var sawTables = false
     /// A table was drawn as a grid: its column widths follow the width of the text column, so every width change restyles.
@@ -137,8 +154,13 @@ final class TableAligner {
             // (the last row needs a line break: a paragraph of hidden glyphs alone gets no line fragment of its own)
             if renderTables, let theme, table.last!.next > table.last!.end {
                 let range = NSRange(location: table.first!.start, length: table.last!.end - table.first!.start)
-                if isRevealed(range) { decide(range, drawn: false) }
-                else if render(table, styled: styled, lexRuns: lexRuns, text: text, theme: theme, into: &edits) { decide(range, drawn: true); continue }
+                let want = shown(range, table: true)
+                if want.drawn {
+                    // (a table that cannot be drawn is not recorded either way: it looks the same whatever the selection)
+                    if render(table, styled: styled, lexRuns: lexRuns, text: text, theme: theme, raw: want.raw, into: &edits) { decide(range, table: true, want); continue }
+                } else if TableRenderer.drawable(table) {
+                    decide(range, table: true, want)
+                }
             }
             alignment(of: table, styled: styled, lexRuns: lexRuns, text: text, into: &edits)
         }
@@ -155,8 +177,8 @@ final class TableAligner {
     /// A table or image line whose look depends on the selection: shown as Markdown because the selection is in it (`drawn` false), or drawn. Blocks
     /// that cannot be drawn anyway (a table in a quote, a missing image) are not recorded: the check after the selection has settled would restyle them
     /// for nothing, and again after that.
-    private func decide(_ range: NSRange, drawn: Bool) {
-        if decided.count < 256 { decided.append((range, drawn)) }
+    private func decide(_ range: NSRange, table: Bool, _ shown: Shown) {
+        if decided.count < 256 { decided.append((range, table, shown)) }
         onDecided?()
     }
 
@@ -166,7 +188,7 @@ final class TableAligner {
         for line in lines where !line.isTable && line.next > line.end {
             guard let (dest, alt) = ImageRenderer.imageLine(line, lexRuns: lexRuns, text: text), let url = ImageRenderer.resolve(dest, base: baseURL) else { continue }
             let range = NSRange(location: line.start, length: line.end - line.start)
-            if isRevealed(range) { decide(range, drawn: false); continue }
+            if isRevealed(range) { decide(range, table: false, Shown(drawn: false, raw: false)); continue }
             guard let info = ImageStore.shared.info(for: url, web: renderImages == .all) else { continue }
             while si < styled.count && NSMaxRange(styled[si].range) <= line.start { si += 1 }
             guard si < styled.count, let base = styled[si].attributes[.paragraphStyle] as? NSParagraphStyle else { continue }
@@ -175,7 +197,7 @@ final class TableAligner {
             edits.paragraphs.append((whole, rowStyle(base, height: size.height + 2 * ImageRenderer.padY)))
             edits.images.append((whole, ImageRenderLine(url: url, size: size, alt: alt)))
             renderedAny = true
-            decide(range, drawn: true)
+            decide(range, table: false, Shown(drawn: true, raw: false))
         }
     }
 
@@ -187,8 +209,8 @@ final class TableAligner {
     }
 
     /// The table drawn as a grid: every row's line as tall as the drawn row, its characters marked with the row to draw. False: it cannot be drawn.
-    private func render(_ table: ArraySlice<Line>, styled: [StyledRun], lexRuns: [MDRun], text: NSString, theme: Theme, into edits: inout Edits) -> Bool {
-        guard let rows = TableRenderer.rows(table, lexRuns: lexRuns, text: text, theme: theme, available: max(100, widthLimit)) else { return false }
+    private func render(_ table: ArraySlice<Line>, styled: [StyledRun], lexRuns: [MDRun], text: NSString, theme: Theme, raw: Bool, into edits: inout Edits) -> Bool {
+        guard let rows = TableRenderer.rows(table, lexRuns: lexRuns, text: text, theme: theme, available: max(100, widthLimit), raw: raw) else { return false }
         renderedAny = true
         var si = 0
         for (line, row) in zip(table, rows) {

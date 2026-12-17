@@ -261,9 +261,33 @@ final class LuftigLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             let indent = (ts.attribute(.paragraphStyle, at: f.chars.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
             let rect = CGRect(x: origin.x + f.rect.minX, y: origin.y + f.rect.minY, width: f.rect.width, height: f.rect.height)
             let left = origin.x + f.rect.minX + indent
-            // a selection that passes over the table: its rows are tinted like selected text (their glyphs, which the selection would paint behind, are hidden)
             let line = (ts.string as NSString).lineRange(for: NSRange(location: f.chars.location, length: 0))
-            if let tv, selected.contains(where: { NSIntersectionRange($0, line).length > 0 }), let fill = selectionTint(tv) {
+            if row.raw, let tv {
+                // drawn for editing (TableEditing.swift): the selected text and the marked text of an input method, in each cell's own layout
+                let marked = tv.hasMarkedText() ? tv.markedRange() : NSRange(location: NSNotFound, length: 0)
+                let fill = selected.isEmpty ? nil : selectionTint(tv)
+                for k in row.layouts.indices where k < row.cellStarts.count {
+                    let cell = NSRange(location: line.location + row.cellStarts[k], length: row.cellEnds[k] - row.cellStarts[k])
+                    let origin = TableRenderer.textOrigin(row, k, rect: rect, left: left)
+                    if let fill {
+                        for s in selected where NSIntersectionRange(s, cell).length > 0 {
+                            let r = NSIntersectionRange(s, cell)
+                            ctx.setFillColor(fill)
+                            for box in row.layouts[k].selectionRects(NSRange(location: r.location - cell.location, length: r.length)) {
+                                ctx.fill(box.offsetBy(dx: origin.x, dy: origin.y))
+                            }
+                        }
+                    }
+                    if marked.location != NSNotFound, NSIntersectionRange(marked, cell).length > 0 {
+                        let r = NSIntersectionRange(marked, cell)
+                        ctx.setFillColor(colors.rule)
+                        for box in row.layouts[k].selectionRects(NSRange(location: r.location - cell.location, length: r.length)) {
+                            ctx.fill(CGRect(x: origin.x + box.minX, y: origin.y + box.maxY - 1, width: box.width, height: 1))
+                        }
+                    }
+                }
+            } else if let tv, selected.contains(where: { NSIntersectionRange($0, line).length > 0 }), let fill = selectionTint(tv) {
+                // a selection that passes over the table: its rows are tinted like selected text (their glyphs, which the selection would paint behind, are hidden)
                 ctx.setFillColor(fill)
                 ctx.fill(CGRect(x: left, y: rect.minY, width: row.edges.last ?? 0, height: rect.height))
             }

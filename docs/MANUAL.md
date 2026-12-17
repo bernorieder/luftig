@@ -163,7 +163,7 @@ rebuilds the gallery.
 | ⌘-click on a link, ⌥⌘L | Follow the link under the mouse (or the caret: Edit > Open Link): a web address in the browser, a Markdown or text file in luftig (at its `#anchor`), any other file in its application, `#heading` in this document. Inline links, images, `<autolinks>`, bare `www.` / `https://` addresses and `[text][ref]` references through their definition |
 | ⇧⌥⌘T | Format > Align Table: pads the table at the caret with spaces so that it is aligned in the file too (see "Tables" below). Only enabled in a table |
 | ⇧⌘T | View > Typewriter Mode: the line with the caret stays in the middle of the window. Remembered, every window follows. Without it the text can still be scrolled past its end, by 70 % of the window's height, so that the end of a document can sit in the middle of the window while you write there; nothing moves by itself |
-| View > Tables as Grids | Tables are drawn as a grid while the caret is elsewhere; the Markdown shows when the caret enters one (see "Tables" below). On by default, remembered, every window follows |
+| View > Tables as Grids | Tables are drawn as a grid, also while you edit one (Esc shows the table's Markdown until the caret leaves it; see "Tables" below). On by default, remembered, every window follows |
 | ⌥⇧⌘C / ⌃⇧⌘C | Edit > Copy as HTML (the selection's lines, or everything, as HTML source - also as plain text, so a text editor gets the source) / Copy as Rich Text (the same as RTF, for Mail, Pages, a chat) |
 | ⌥⌘E, File > Export as Rich Text… / as PDF… | Export as HTML: a complete page with a small stylesheet in your fonts, light and dark. Export as Rich Text: the same content as an RTF file; Export as PDF: that rich text paginated on the Page Setup paper |
 | View > Show / Hide Reading Time | "7 min read" (200 words a minute, rounded up) in the word count's row, next to the count or alone; off by default. Settings > Layout has the switch too |
@@ -291,12 +291,18 @@ image, with the path relative to the document's folder (`../` where needed); the
 **Tables as grids** (Settings > General > Tables, or View > Tables as Grids; on by default): while the caret is elsewhere, a table is drawn as a grid in the text font: a header band, lines
 between the rows and columns, each cell's text with its bold, italic, code and links but without the Markdown markers, aligned left, centred or right
 as its column's colons say. Columns fit the text column: a column that fits in an equal share keeps its width, the others share the rest, and a long cell
-wraps inside its column (its row grows). Click into a cell, move the caret into the table with the arrow keys, or end a selection or a found match in it,
-and the table shows its Markdown, aligned as below; move the caret out and it is drawn again. A selection that only passes over a table (Select All)
-leaves it drawn and tints its rows. A click puts the caret at the end of the clicked cell's
-text. Only how the table looks changes: the file, Copy, Export and undo see the Markdown. Tables in quotes are not drawn as grids.
+wraps inside its column (its row grows). A selection that only passes over a table (Select All) leaves it drawn and tints its rows. Only how the table
+looks changes: the file, Copy, Export and undo see the Markdown. Tables in quotes are not drawn as grids.
 
-With the switch off, or while the caret is in a table, tables are aligned on screen: every column is as wide as its widest cell and the pipes of all rows line up, while you type. The file is not changed; the space
+**Editing in the grid.** Click into a cell, move the caret into the table with the arrow keys, or end a selection or a found match in it, and the table
+stays a grid while each cell shows its Markdown as it is in the file (the markers dimmed, as everywhere): the caret goes to the character you clicked, and
+what you type goes into the cell. ← and → move through a cell's text and on into the next cell, ↑ and ↓ through the lines of a wrapped cell and then to
+the same column of the row above or below, ⌘← and ⌘→ to the start and the end of the cell, Tab and ⇧Tab to the next and the previous cell; Tab in the last
+cell and Return add a row below (Return in the header: below the line under it). Backspace at the start of a cell does nothing; a `|` you type or paste
+is written as `\|`, a line break as a space; deleting a selection across cells empties those cells and keeps the table's shape. Undo works as anywhere.
+Press Esc to see the table's Markdown instead (aligned as below) until the caret leaves the table, or until you press Esc again.
+
+With the switch off, or after Esc, tables are aligned on screen: every column is as wide as its widest cell and the pipes of all rows line up, while you type. The file is not changed; the space
 is drawn, not written (the extra width goes after the last character of each cell), so the caret, selection, undo, Copy, Export and the saved file see
 exactly the text you typed. The widths are measured in the fonts the cells really have, so bold, code, CJK and emoji cells line up too; a table that is
 already aligned in the text gets no extra space. Tables with or without outer pipes and tables in quotes are aligned. A table wider than the text column has

@@ -17,6 +17,10 @@ final class LuftigEditorTextView: NSTextView {
     var onPlainClick: ((NSPoint) -> Bool)?
     /// Image files (or web images) dropped at a character index: true when they were taken (inserted as Markdown image links).
     var onDropImages: (([URL], Int) -> Bool)?
+    /// A click (without ⌘, ⌥ or ⌃) into a table drawn as a grid: true when it was taken (TableEditing.swift: the caret goes to the character clicked).
+    var onGridClick: ((NSEvent) -> Bool)?
+    /// The caret's rectangle at a text position in a table drawn for editing (TableEditing.swift), or nil: the text view's own caret.
+    var gridCaret: ((Int) -> NSRect?)?
 
     /// Images dropped into the text become `![name](path)` lines (EditorViewController.insertImageLinks); anything else is NSTextView's.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -29,6 +33,7 @@ final class LuftigEditorTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.command), !event.modifierFlags.contains(.shift), let handler = onCommandClick,
            let index = characterIndex(under: convert(event.locationInWindow, from: nil)), handler(index) { return }
+        if event.modifierFlags.intersection([.command, .option, .control]).isEmpty, let handler = onGridClick, handler(event) { return }
         if event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, event.clickCount == 1, let handler = onPlainClick,
            handler(convert(event.locationInWindow, from: nil)) { return }
         super.mouseDown(with: event)
@@ -57,7 +62,11 @@ final class LuftigEditorTextView: NSTextView {
         }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    deinit { if let o = schemeObserver { NotificationCenter.default.removeObserver(o) } }
+    deinit {
+        if let o = schemeObserver { NotificationCenter.default.removeObserver(o) }
+        keyObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        gridBlink?.invalidate()
+    }
 
     #if LUFTIG_SELFTEST
     /// Self-test only: told the rect of every `drawBackground(in:)` (AppKit's own display cycle asks for it once per drawn rect).
@@ -88,7 +97,93 @@ final class LuftigEditorTextView: NSTextView {
     /// one stuttered ("after a while it works fine"). Nothing else helped (full redraws, size changes, fresh layers, copy-on-scroll, asynchronous drawing,
     /// the redraw policy, the window's opacity, the input context, accessibility, hiding / removing the indicator: all measured). Pitfall 33.
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if currentGridCaret() != nil { return }                 // in a grid cell: drawn by `drawGridCaret`, blinking on a timer of its own
         super.drawInsertionPoint(in: caretRect(within: rect), color: color, turnedOn: flag)
+    }
+
+    // MARK: the caret in a table drawn for editing (TableEditing.swift)
+
+    /// The caret's glyphs are hidden there, so NSTextView would draw it in the wrong place: this view draws it (from `drawBackground`, over the
+    /// cell's text, which is drawn there too) and blinks it, invalidating only its own rectangle.
+    private var gridBlink: Timer?
+    private var gridCaretOn = true
+    private var gridCaretDrawn: NSRect?
+
+    /// The grid caret's rectangle now (view coordinates), or nil: no caret in a grid cell (a selected range, not in a grid).
+    func currentGridCaret() -> NSRect? {
+        guard let gridCaret, let ts = textStorage else { return nil }
+        let sel = selectedRange()
+        guard sel.length == 0, sel.location <= ts.length else { return nil }
+        return gridCaret(sel.location)
+    }
+
+    /// The selection or the layout changed: the grid caret is shown at once (where it is now) and blinks from there.
+    func gridCaretChanged() {
+        if let old = gridCaretDrawn { setNeedsDisplay(old.insetBy(dx: -1, dy: -1)); gridCaretDrawn = nil }
+        gridCaretOn = true
+        guard let r = currentGridCaret() else { gridBlink?.invalidate(); gridBlink = nil; return }
+        setNeedsDisplay(r.insetBy(dx: -1, dy: -1))
+        gridBlink?.invalidate()
+        guard gridCaretActive else { gridBlink?.invalidate(); gridBlink = nil; return }
+        let t = Timer(timeInterval: 0.53, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                guard let r = self.currentGridCaret(), self.gridCaretActive else { self.gridCaretChanged(); return }
+                self.gridCaretOn.toggle()
+                if let old = self.gridCaretDrawn, old != r { self.setNeedsDisplay(old.insetBy(dx: -1, dy: -1)) }
+                self.setNeedsDisplay(r.insetBy(dx: -1, dy: -1))
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        gridBlink = t
+    }
+
+    /// The caret is shown (and blinks): this view takes the keys in the key window.
+    private var gridCaretActive: Bool {
+        window?.firstResponder === self && (window?.isKeyWindow ?? false || LuftigLayoutManager.simulateActiveSelection)
+    }
+    private var keyObservers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        keyObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        keyObservers = []
+        guard let window else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            keyObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.gridCaretChanged() }
+            })
+        }
+    }
+
+    private func drawGridCaret(in dirty: NSRect) {
+        guard gridCaretOn, let r = currentGridCaret(), gridCaretActive else { gridCaretDrawn = nil; return }
+        gridCaretDrawn = r
+        guard r.intersects(dirty) else { return }
+        insertionPointColor.setFill()
+        let scale = window?.backingScaleFactor ?? 2
+        let x = (r.minX * scale).rounded() / scale
+        NSRect(x: x, y: r.minY, width: max(1, 2 / scale), height: r.height).fill()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { gridCaretChanged() }
+        return ok
+    }
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { gridCaretChanged() }
+        return ok
+    }
+
+    /// Where an input method opens its window: at the grid caret when the text is in a table drawn for editing.
+    override func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        if let gridCaret, let r = gridCaret(range.location), let window {
+            actualRange?.pointee = NSRange(location: range.location, length: 0)
+            return window.convertToScreen(convert(r, to: nil))
+        }
+        return super.firstRect(forCharacterRange: range, actualRange: actualRange)
     }
 
     /// The caret as tall as the font at the insertion point (ascent + descent), standing on the baseline, instead of the whole line box that NSTextView
@@ -128,6 +223,7 @@ final class LuftigEditorTextView: NSTextView {
         if textLayoutManager == nil, let lm = layoutManager as? LuftigLayoutManager, let tc = textContainer {
             lm.drawDecorations(in: rect, origin: textContainerOrigin, container: tc)
         }
+        drawGridCaret(in: rect)
     }
 
     // MARK: jumps

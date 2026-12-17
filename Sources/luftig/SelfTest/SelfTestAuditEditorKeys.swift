@@ -194,9 +194,11 @@ extension SelfTestScenarios {
 
     @MainActor static func auditKeys(_ t: SelfTest.T) async throws {
         // the model inserts "\n" and "\t" for Return and Tab: the plain text view's keys, without list continuation (its own scenario: edit-lists-editor)
+        // and without editing tables in the grid (its own scenario: grid-edit; here a table that holds the caret shows its Markdown)
         let continueLists = EditorPreferences.continueLists
         EditorPreferences.continueLists = false
-        defer { EditorPreferences.continueLists = continueLists }
+        TableAligner.editInGridByDefault = false
+        defer { EditorPreferences.continueLists = continueLists; TableAligner.editInGridByDefault = true }
         let steps = SelfTest.argument("audit-steps").flatMap { Int($0) } ?? 300
         let seed = SelfTest.argument("audit-seed").flatMap { UInt64($0) } ?? 4242
         let cases: [(String, String)] = [

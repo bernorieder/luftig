@@ -176,7 +176,9 @@ extension SelfTestScenarios {
         let units = min(1_000_000, len / 4)
         let chunkStart = text.lineRange(for: NSRange(location: len / 5, length: 0)).location
         pb.clearContents(); pb.setString(text.substring(with: NSRange(location: chunkStart, length: units)), forType: .string)
-        let at = text.lineRange(for: NSRange(location: len / 2, length: 0)).location
+        var at = text.lineRange(for: NSRange(location: len / 2, length: 0)).location
+        // not on a table's row: a paste there goes into a cell, its lines joined into one (grid-edit), which is not what this times
+        while at < len, text.character(at: at) == 0x7C { at = NSMaxRange(text.lineRange(for: NSRange(location: at, length: 0))) }
         t.scrollToTop(host, character: at)
         tv.setSelectedRange(NSRange(location: at, length: 0))
         let um = tv.undoManager

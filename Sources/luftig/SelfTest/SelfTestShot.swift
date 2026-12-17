@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 
 extension SelfTestScenarios {
     static let shotScenarios: [SelfTest.Scenario] = [
-        .init(name: "shot-window", summary: "(ON SCREEN, tool) a PNG of a real window with every pane: --input f.md --out f.png [--appearance dark|light] [--width W --height H] [--scroll-to-text T] [--scheme id] [--code-size pt]", run: { t in try await shotWindow(t) }, inAll: false),
+        .init(name: "shot-window", summary: "(ON SCREEN, tool) a PNG of a real window with every pane: --input f.md --out f.png [--appearance dark|light] [--width W --height H] [--scroll-to-text T] [--scheme id] [--code-size pt] [--caret-at T --caret-offset n --select-length n]", run: { t in try await shotWindow(t) }, inAll: false),
         .init(name: "schemes-dump", summary: "(tool) every built-in scheme's colours as the editor uses them (after the legibility step; the default in light and dark), one JSON object per line: --out f.jsonl", run: { t in try await schemesDump(t) }, inAll: false),
         .init(name: "scroll-probe", summary: "(ON SCREEN, tool) types and deletes in a real window and logs every movement of the view: --input f.md [--typewriter] [--line-spacing X] [--padding N] [--font-size N] [--at-text T] [--keys 'aaa<bs><bs><cr>'] [--pause-ms N]", run: { t in try await scrollProbe(t) }, inAll: false),
     ]
@@ -138,10 +138,26 @@ extension SelfTestScenarios {
                 if let e = OutlineScanner.headings(in: host.textView.string as NSString).first(where: { $0.location == r.location }) { host.jump(toOutlineEntry: e) }
                 else { host.textView.scrollRangeToVisible(r) }
             }
-            host.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            // --caret-at T [--caret-offset n] [--select-length n]: the caret (or a selection) in the text T, the window's first responder
+            let caretText = SelfTest.argument("caret-at").map { (host.textView.string as NSString).range(of: $0) }
+            if let r = caretText, r.location != NSNotFound {
+                let at = r.location + (SelfTest.argument("caret-offset").flatMap { Int($0) } ?? 0)
+                w.makeFirstResponder(host.textView)
+                host.textView.setSelectedRange(NSRange(location: at, length: SelfTest.argument("select-length").flatMap { Int($0) } ?? 0))
+            } else {
+                host.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            }
             var waited = 0.0
             while host.chromeRefreshPending && waited < 3000 { await t.spin(20); waited += 20 }
             await t.spin(600)                                                       // a few display cycles: the window server has drawn it
+            if caretText != nil {
+                // the caret as in a key window, in the visible half of its blink
+                LuftigLayoutManager.simulateActiveSelection = true
+                host.editorTextView.gridCaretChanged()
+                host.textView.needsDisplay = true
+                await t.spin(120)
+            }
+            defer { LuftigLayoutManager.simulateActiveSelection = false }
             let id = CGWindowID(w.windowNumber)
             guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, id, [.boundsIgnoreFraming, .bestResolution]) else { t.check(false, "the window could not be captured"); return }
             let url = URL(fileURLWithPath: out)

@@ -137,6 +137,9 @@ extension Robust {
 
     @MainActor static func monkey(_ t: SelfTest.T) async throws {
         RobustWatchdog.shared.start(); RobustCrash.install()
+        // the model inserts text where it is inserted: a table that holds the caret shows its Markdown (grid editing rewrites edits: grid-edit)
+        TableAligner.editInGridByDefault = false
+        defer { TableAligner.editInGridByDefault = true }
         let docs = intArg("docs", smoke: 2, full: 3)
         let steps = intArg("steps", smoke: 300, full: 2000)
         let seed0 = UInt64(SelfTest.argument("seed").flatMap { Int($0) } ?? 1)

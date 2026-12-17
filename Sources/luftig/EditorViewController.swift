@@ -47,7 +47,7 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
     let editorTextView: LuftigEditorTextView
     let styler: LazyStyler
     let provider: MarkdownRunProvider
-    private let storage: NSTextStorage
+    let storage: NSTextStorage
     private let layoutManager: LuftigLayoutManager
     private let column: ReadableColumnController
     let banner = BannerView()
@@ -253,13 +253,14 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
 
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         document?.editorWillChangeText()
-        return true
+        return gridShouldChange(affectedCharRange, replacementString)           // (a `|` typed into a grid cell is escaped, ...: TableEditing.swift)
     }
     func undoManager(for view: NSTextView) -> UndoManager? { document?.undoManager }
 
     /// Return, Tab and Shift-Tab on a list item or quote line (ListEditing.swift; Settings > General > Continue lists on Return). Everything else, and
     /// these keys on any other line, inside a code block, or during an IME composition, is the text view's own.
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if gridCommand(commandSelector) { return true }                          // the keys in a table drawn for editing (TableEditing.swift)
         guard EditorPreferences.continueLists, textView.isEditable, !textView.hasMarkedText() else { return false }
         let text = storage.string as NSString
         let selection = textView.selectedRange()
@@ -315,6 +316,7 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
         forget(styler)
         styler.styleVisible()
         if let anchor, anchor.restoreSameCharacter(in: textView) { styler.styleVisible() }
+        editorTextView.gridCaretChanged()                    // (a table drawn for editing, or no longer: the caret moves with it)
     }
 
     /// The user cannot see this window right now. `isVisible` is false for a minimized window, a background tab and a hidden app; `occlusionState` has no
@@ -336,6 +338,12 @@ final class EditorViewController: NSViewController, TextViewEditorHost, NSTextVi
     private var tableRestyleScheduled = false
     /// The tables the selection touched when it was last set (TableRender.swift: they show their Markdown).
     var revealedExtents: [NSRange] = []
+    /// Editing in a grid (TableEditing.swift): the fixed end of a selection extended with ⇧ and the arrow keys; an edit made by the grid itself (not to
+    /// be rewritten again); an edit in this turn of the run loop (the caret is where the edit put it); the caret being put back into a cell.
+    var gridAnchor: Int?
+    var applyingGridEdit = false
+    var gridEditInFlight = false
+    var normalizingGrid = false
     private var reconcileScheduled = false
     private var imageRestyleScheduled = false
 
@@ -453,6 +461,11 @@ extension EditorViewController {
         syntaxBar.onInsert = { [weak self] e in self?.insert(e) }
         editorTextView.onCommandClick = { [weak self] index in self?.followLink(at: index) ?? false }
         editorTextView.onPlainClick = { [weak self] point in self?.clickIntoTable(at: point) ?? false }
+        editorTextView.onGridClick = { [weak self] event in self?.gridMouseDown(event) ?? false }
+        editorTextView.gridCaret = { [weak self] location in
+            guard let self, self.provider.tables.editInGrid, self.provider.tables.renderTables else { return nil }
+            return self.gridCaretRect(location)
+        }
         editorTextView.onDropImages = { [weak self] urls, index in self?.insertImageLinks(urls, at: index) ?? false }
         let nc = NotificationCenter.default
         // images: a size became known (a web image arrived) -> restyle; pixels were decoded -> redraw; the app is active again -> look at the files again
@@ -660,6 +673,12 @@ extension EditorViewController {
     /// The selection moved: a table it now touches shows its Markdown, a table it left is drawn as a grid again (TableRender.swift). Only the tables at the
     /// ends of the old and the new selection can change, plus whatever a selected range covers.
     func tableSelectionChanged() {
+        followSelectionWithTables()
+        gridNormalizeSelection()                             // (a caret left by the text view between the cells: into a cell)
+        editorTextView.gridCaretChanged()
+    }
+
+    private func followSelectionWithTables() {
         let tables = provider.tables
         let selection = textView.selectedRanges.map { $0.rangeValue }
         let old = tables.revealed
@@ -684,6 +703,7 @@ extension EditorViewController {
         let now = extents(selection)
         revealedExtents = now
         guard was != now else { return }           // the caret moved within one table, or between lines outside tables
+        if let m = tables.markdownAt, !now.contains(where: { m >= $0.location && m <= NSMaxRange($0) }) { tables.markdownAt = nil }   // (Esc: until it leaves)
         restyleKeepingViewport { styler in
             for r in was + now { styler.forgetStyled(NSIntersectionRange(r, NSRange(location: 0, length: length))) }
         }
@@ -696,7 +716,7 @@ extension EditorViewController {
         let decided = tables.takeDecided()
         guard tables.drawsBlocks, !decided.isEmpty else { return }
         let length = storage.length
-        let stale = decided.filter { NSMaxRange($0.range) <= length && $0.drawn == tables.isRevealed($0.range) }
+        let stale = decided.filter { NSMaxRange($0.range) <= length && $0.shown != tables.shown($0.range, table: $0.table) }
         guard !stale.isEmpty else { return }
         restyleKeepingViewport { styler in for d in stale { styler.forgetStyled(d.range) } }
         _ = tables.takeDecided()                 // (just restyled with this selection)

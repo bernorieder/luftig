@@ -61,6 +61,7 @@ extension SelfTestScenarios {
         EditorPreferences.renderTables = true
         defer { EditorPreferences.renderTables = grids }
         let (doc, host, url) = try await openEditor(t, text: renderSample, name: "grid.md", size: NSSize(width: 1000, height: 900))
+        host.provider.tables.editInGrid = false              // (the table that holds the caret shows its Markdown: grid-edit tests the grid)
         await t.spin(30)
         let tv = host.textView
         let text = { tv.string as NSString }
